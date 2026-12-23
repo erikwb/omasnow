@@ -23,9 +23,19 @@ Item {
 
     function rebuild() {
         if (back.width <= 0 || back.height <= 0 || !geometry) return
-        engine = Engine.create(Math.round(back.width / unit), Math.round(back.height / unit), count)
+        const width = Math.round(back.width / unit), height = Math.round(back.height / unit)
+        if (engine && engine.width === width && engine.height === height && engine.flakes.length === count)
+            repaintBanks()
+        else
+            engine = Engine.create(width, height, count)
         syncGeometry()
         redraw()
+    }
+
+    // A hidden surface may have dropped its textures.
+    function repaintBanks() {
+        engine.piles.forEach(Engine.damageAll)
+        ++pileFrame
     }
 
     function redraw() {
@@ -35,7 +45,8 @@ Item {
 
     function syncGeometry() {
         if (!geometry) { piles = []; return }
-        if (!engine) { rebuild(); return }
+        if (settle.running) return
+        if (!engine) { settle.start(); return }
         Engine.syncGeometry(engine, geometry, unit, windowDepth, groundDepth)
         piles = engine.piles
         ++geometryRevision
@@ -53,13 +64,8 @@ Item {
     }
 
     onGeometryChanged: syncGeometry()
-    onRunningChanged: {
-        // The hidden surface may have dropped its textures.
-        if (!running || !engine) return
-        engine.piles.forEach(Engine.damageAll)
-        ++pileFrame
-    }
-    onUnitChanged: rebuild()
+    onRunningChanged: if (running && engine) repaintBanks()
+    onUnitChanged: settle.restart()
     onCountChanged: rebuild()
     onWindowDepthChanged: syncGeometry()
     onGroundDepthChanged: syncGeometry()
@@ -71,6 +77,14 @@ Item {
         function onClearSnow() {
             if (root.engine) { Engine.clear(root.engine); ++root.pileFrame; root.redraw() }
         }
+    }
+
+    // A surface that returns after fullscreen or sleep reports several wrong
+    // sizes and scales first. Rebuilding for those would discard all the snow.
+    Timer {
+        id: settle
+        interval: 100
+        onTriggered: root.rebuild()
     }
 
     Timer {
@@ -100,8 +114,8 @@ Item {
         // handles occlusion during moves and animations without IPC latency.
         WlrLayershell.layer: WlrLayer.Bottom
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-        onWidthChanged: root.rebuild()
-        onHeightChanged: root.rebuild()
+        onWidthChanged: settle.restart()
+        onHeightChanged: settle.restart()
 
         FlakeLayer {
             id: falling
