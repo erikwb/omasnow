@@ -153,6 +153,7 @@ omarchy plugin validate .
 python3 -m unittest discover -s tests -v
 node --test tests/*.test.cjs
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunner -input tests/tst_bank.qml
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunner -input tests/tst_flakes.qml
 python3 geometry.py --once
 python3 tools/build_flakes.py
 ```

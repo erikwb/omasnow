@@ -3,7 +3,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "SnowEngine.js" as Engine
-import "Flakes.js" as Flakes
 
 Item {
     id: root
@@ -12,7 +11,6 @@ Item {
     property var geometry: null
     property var engine: null
     property var piles: []
-    readonly property var emptyFlake: ({type: 0, x: -100, y: -100})
     property int frame: 0
     property int pileFrame: 0
     property int geometryRevision: 0
@@ -27,6 +25,11 @@ Item {
         if (back.width <= 0 || back.height <= 0 || !geometry) return
         engine = Engine.create(Math.round(back.width / unit), Math.round(back.height / unit), count)
         syncGeometry()
+        redraw()
+    }
+
+    function redraw() {
+        falling.update(engine)
         ++frame
     }
 
@@ -66,7 +69,7 @@ Item {
     Connections {
         target: root.controller
         function onClearSnow() {
-            if (root.engine) { Engine.clear(root.engine); ++root.pileFrame; ++root.frame }
+            if (root.engine) { Engine.clear(root.engine); ++root.pileFrame; root.redraw() }
         }
     }
 
@@ -76,7 +79,7 @@ Item {
         repeat: true
         onTriggered: {
             Engine.tick(root.engine, root.controller.settings.wind !== false)
-            ++root.frame
+            root.redraw()
             if (root.engine.dirty) {
                 ++root.pileFrame
                 root.engine.dirty = false
@@ -100,27 +103,11 @@ Item {
         onWidthChanged: root.rebuild()
         onHeightChanged: root.rebuild()
 
-        Repeater {
-            model: root.engine ? root.count + root.engine.blown.length : 0
-            Image {
-                required property int index
-                readonly property var flake: {
-                    root.frame
-                    if (!root.engine) return root.emptyFlake
-                    return (index < root.count ? root.engine.flakes[index]
-                                               : root.engine.blown[index - root.count]) || root.emptyFlake
-                }
-                visible: flake !== root.emptyFlake
-                readonly property int flakeType: { root.frame; return flake.type }
-                x: { root.frame; return flake.x * root.unit }
-                y: { root.frame; return flake.y * root.unit }
-                width: Flakes.masks[flakeType][0].length * root.unit
-                height: Flakes.masks[flakeType].length * root.unit
-                source: Qt.resolvedUrl("assets/flake" + flakeType + ".png")
-                smooth: false
-                mipmap: false
-                antialiasing: false
-            }
+        FlakeLayer {
+            id: falling
+            count: root.engine ? root.count : 0
+            spare: root.engine ? root.engine.blown.length : 0
+            unit: root.unit
         }
 
         SnowBanks {

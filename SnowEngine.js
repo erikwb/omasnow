@@ -122,10 +122,16 @@ function land(state, flake, nextX, nextY) {
     const newBottom = nextY + mask.length;
     let hit = null;
     let hitY = Infinity;
-    for (const pile of state.piles) {
+    const piles = state.piles;
+    // Indexed loops here and in tick: for-of allocates on every step in Qt's
+    // JavaScript engine, and this runs for every flake on every tick.
+    for (let i = 0; i < piles.length; ++i) {
+        const pile = piles[i], base = pile.y;
+        // Most flakes are nowhere near a bank's rows.
+        if (oldBottom > base + 2 || newBottom < base - pile.depth) continue;
         const column = Math.floor(center - pile.x);
         if (column < 0 || column >= pile.width) continue;
-        const top = pile.y - pile.heights[column];
+        const top = base - pile.heights[column];
         if (oldBottom > top + 2 || newBottom < top || top >= hitY) continue;
         if (blocked(state, center, top - 1)) continue;
         hit = pile;
@@ -216,21 +222,27 @@ function tick(state, windEnabled) {
             state.windClock = 600;
         }
     }
-    for (const flake of state.flakes) {
-        if (state.wind) {
-            const change = state.wind === 2 ? randomInt(20) : randomInt(4) - 1;
-            flake.dx = clamp((Math.abs(flake.dx) + change) * state.direction, -50, 50);
+    const flakes = state.flakes, wind = state.wind, direction = state.direction;
+    const width = state.width, height = state.height, random = Math.random, floor = Math.floor;
+    for (let i = 0; i < flakes.length; ++i) {
+        const flake = flakes[i];
+        let dx = flake.dx;
+        if (wind) {
+            const change = wind === 2 ? floor(random() * 20) : floor(random() * 4) - 1;
+            dx = ((dx < 0 ? -dx : dx) + change) * direction;
+            dx = dx > 50 ? 50 : dx < -50 ? -50 : dx;
         }
-        const x = flake.x + flake.dx;
-        const y = flake.y + flake.dy;
-        if (y >= state.height || x < -8 || x > state.width || land(state, flake, x, y)) {
+        const x = flake.x + dx, y = flake.y + flake.dy;
+        if (y >= height || x < -8 || x > width || land(state, flake, x, y)) {
             spawn(state, flake);
             continue;
         }
+        const step = floor(random() * 3);
+        dx = random() > 0.5 ? dx + step : dx - step;
+        if (!wind) dx = dx > 2 ? 2 : dx < -2 ? -2 : dx;
         flake.x = x;
         flake.y = y;
-        flake.dx += randomInt(3) * (Math.random() > 0.5 ? 1 : -1);
-        if (!state.wind) flake.dx = clamp(flake.dx, -2, 2);
+        flake.dx = dx;
     }
     updateBlown(state);
     blowSnow(state);
