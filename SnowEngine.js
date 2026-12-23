@@ -37,7 +37,25 @@ function makePile(surface, depth) {
     const width = Math.max(1, Math.round(surface.width));
     return {id: surface.id, x: Math.round(surface.x), y: Math.round(surface.y),
             width: width, depth: depth, pixels: new Uint8Array(width * depth),
-            heights: new Uint16Array(width), ground: surface.ground === true, revision: 0};
+            heights: new Uint16Array(width), ground: surface.ground === true, revision: 0,
+            damage: [{left: 0, top: 0, right: width, bottom: depth}]};
+}
+
+function damageAll(pile) {
+    pile.damage = [{left: 0, top: 0, right: pile.width, bottom: pile.depth}];
+    ++pile.revision;
+}
+
+// Keep separate rectangles: one union of two distant flakes could span the
+// whole bank. The view drains the list when it paints; collapse it if a hidden
+// view is not painting.
+function damage(pile, left, top, right, bottom) {
+    if (pile.damage.length >= 64) damageAll(pile);
+    else {
+        pile.damage.push({left: Math.max(0, left), top: Math.max(0, top),
+                          right: Math.min(pile.width, right), bottom: Math.min(pile.depth, bottom)});
+        ++pile.revision;
+    }
 }
 
 function stamp(pile, type, left, top) {
@@ -55,7 +73,8 @@ function stamp(pile, type, left, top) {
             pile.heights[px] = Math.max(pile.heights[px], pile.depth - py);
         }
     }
-    if (changed) ++pile.revision;
+    if (changed) damage(pile, Math.round(left), Math.round(top),
+                        Math.round(left) + mask[0].length, Math.round(top) + mask.length);
     return changed;
 }
 
@@ -127,7 +146,7 @@ function lift(state, pile, column, type) {
     const crest = pile.y - pile.heights[column];
     if (blocked(state, pile.x + column, crest - 1)) return false;
     const left = Math.max(0, column - Math.floor(mask[0].length / 2));
-    let removed = false;
+    let removed = false, top = pile.depth, bottom = 0;
     // Peel the exposed skin, then recompute only the affected columns. Never
     // erase a covered bank or remove snow when the extra particle pool is full.
     for (let x = left; x < Math.min(pile.width, left + mask[0].length); ++x) {
@@ -135,7 +154,11 @@ function lift(state, pile, column, type) {
         if (row === pile.depth || blocked(state, pile.x + x, pile.y - pile.heights[x] - 1)) continue;
         for (let y = row; y < Math.min(pile.depth, row + 2); ++y) {
             const index = y * pile.width + x;
-            if (pile.pixels[index]) { pile.pixels[index] = 0; removed = true; }
+            if (!pile.pixels[index]) continue;
+            pile.pixels[index] = 0;
+            removed = true;
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y + 1);
         }
         while (row < pile.depth && !pile.pixels[row * pile.width + x]) ++row;
         pile.heights[x] = pile.depth - row;
@@ -143,7 +166,7 @@ function lift(state, pile, column, type) {
     if (!removed) return false;
     state.blown[slot] = {type: type, x: pile.x + left, y: crest - mask.length,
                          dx: state.direction * (3 + randomInt(6)), dy: -(2 + randomInt(4)), life: 600};
-    ++pile.revision;
+    damage(pile, left, top, left + mask[0].length, bottom);
     state.dirty = true;
     return true;
 }
@@ -214,7 +237,7 @@ function tick(state, windEnabled) {
 }
 
 function clear(state) {
-    state.piles.forEach(pile => { pile.pixels.fill(0); pile.heights.fill(0); ++pile.revision; });
+    state.piles.forEach(pile => { pile.pixels.fill(0); pile.heights.fill(0); damageAll(pile); });
     state.blown.fill(null);
     state.dirty = true;
 }

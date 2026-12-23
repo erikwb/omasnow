@@ -50,6 +50,12 @@ Item {
     }
 
     onGeometryChanged: syncGeometry()
+    onRunningChanged: {
+        // The hidden surface may have dropped its textures.
+        if (!running || !engine) return
+        engine.piles.forEach(Engine.damageAll)
+        ++pileFrame
+    }
     onUnitChanged: rebuild()
     onCountChanged: rebuild()
     onWindowDepthChanged: syncGeometry()

@@ -114,6 +114,25 @@ test('wind lifts actual bank snow and keeps its collision heights accurate', () 
     }
 });
 
+test('damage covers every changed bank pixel and stays bounded when nothing paints', () => {
+    const s = state();
+    for (let i = 0; i < 2000; ++i) {
+        const before = s.piles.map(pile => pile.pixels.slice());
+        // Drain only some ticks, as a view that is sometimes hidden would.
+        if (i % 3) s.piles.forEach(pile => { pile.damage = []; });
+        if (i % 40 === 0) { s.wind = 2; s.windClock = 40; }
+        engine.tick(s, true);
+        s.piles.forEach((pile, n) => {
+            assert.ok(pile.damage.length <= 64);
+            pile.pixels.forEach((pixel, index) => {
+                if (pixel === before[n][index]) return;
+                const x = index % pile.width, y = Math.floor(index / pile.width);
+                assert.ok(pile.damage.some(d => x >= d.left && x < d.right && y >= d.top && y < d.bottom));
+            });
+        });
+    }
+});
+
 test('empty, covered, calm, or capacity-limited banks never lose snow to blow-off', () => {
     const s = state(), pile = s.piles[0];
     s.wind = 2;

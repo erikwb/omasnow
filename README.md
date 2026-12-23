@@ -123,8 +123,8 @@ The surface has an empty Quickshell [input region](https://quickshell.org/docs/v
 and takes no keyboard focus. The compositor keeps all snow behind application
 windows, including floating windows during moves and animations, without waiting
 for geometry updates. Window banks clip out reserved bar space. Seven cached
-textures render the flakes. Only narrow, changed snow banks repaint their
-Canvas textures. Each bank retains its canvas when other windows enter or leave
+textures render the flakes. Snow banks repaint only the small areas where snow
+landed or blew off, and moving a bank does not repaint it. Each bank retains its canvas when other windows enter or leave
 the monitor, avoiding blank frames from recreating unrelated banks. Snow stops
 rendering on sleeping and fullscreen monitors.
 

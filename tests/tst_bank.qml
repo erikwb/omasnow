@@ -18,6 +18,8 @@ Rectangle {
         geometryRevision: scene.geometryRevision
     }
 
+    SignalSpy { id: paints; target: bank; signalName: "painted" }
+
     SnowBanks { id: banks }
 
     TestCase {
@@ -28,6 +30,8 @@ Rectangle {
             scene.snow.y = 60
             scene.snow.pixels.fill(0)
             scene.snow.heights.fill(0)
+            Engine.damageAll(scene.snow)
+            bank.requestPaint()
             ++scene.geometryRevision
             banks.piles = []
         }
@@ -51,6 +55,56 @@ Rectangle {
             compare(capture.green(11, 47), 48)
             compare(capture.green(11, 48), 250)
             compare(capture.green(10, 49), 250)
+        }
+
+        function matchesFullRepaint(message) {
+            const actual = grabImage(bank)
+            const count = paints.count
+            bank.repaint()
+            tryVerify(() => paints.count > count)
+            const expected = grabImage(bank)
+            for (let y = 0; y < actual.height; ++y)
+                for (let x = 0; x < actual.width; ++x)
+                    if (!Qt.colorEqual(actual.pixel(x, y), expected.pixel(x, y)))
+                        fail(message + " differs at " + x + "," + y)
+        }
+
+        function test_partial_repaints_match_a_full_repaint() {
+            const state = Engine.create(120, 80, 0)
+            state.piles = [scene.snow]
+            state.wind = 1
+            wait(20)
+            for (let round = 0; round < 25; ++round) {
+                for (let i = 0; i < 6; ++i)
+                    Engine.stamp(scene.snow, (round + i) % 7, Math.random() * 124 - 4, Math.random() * 54 - 4)
+                state.blown.fill(null)
+                for (let i = 0; i < 4; ++i) Engine.lift(state, scene.snow, Engine.randomInt(120), i)
+                verify(scene.snow.damage.length < 64)
+                verify(!bank.stale, "this must exercise a partial repaint")
+                const count = paints.count
+                bank.requestPaint()
+                tryVerify(() => paints.count > count)
+                matchesFullRepaint("round " + round)
+            }
+        }
+
+        function test_moving_a_bank_repaints_only_when_the_bar_cutout_changes() {
+            deposit()
+            wait(20)
+            paints.clear()
+            scene.snow.x = 5
+            ++scene.geometryRevision
+            wait(50)
+            compare(paints.count, 0)
+            bank.monitorWidth = 120
+            bank.monitorHeight = 80
+            bank.reserved = [0, 58, 0, 0]
+            tryCompare(paints, "count", 1)
+            // The bank's top is at y=10, so the bar hides its first 48 rows.
+            tryVerify(() => grabImage(bank).green(10, 47) === 48)
+            compare(grabImage(bank).green(11, 48), 250)
+            bank.reserved = []
+            tryComparePixel(10, 47, 250)
         }
 
         function test_bank_position_tracks_mutated_geometry() {
