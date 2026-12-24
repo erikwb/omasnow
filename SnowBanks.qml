@@ -12,15 +12,30 @@ Item {
     property var views: ({})
     property bool initialized: false
 
+    property var spare: []
+
+    // Qt keeps a destroyed Canvas's GPU memory, so banks that leave are hidden
+    // and reused, for a pile of the same size if there is one.
     function sync() {
-        const next = {}
+        const next = {}, added = []
         for (const pile of piles) {
-            const view = views[pile.id] || bank.createObject(root, {pile: pile})
-            view.pile = pile
-            next[pile.id] = view
+            if (views[pile.id]) next[pile.id] = views[pile.id]
+            else added.push(pile)
         }
-        for (const id of Object.keys(views))
-            if (!next[id]) views[id].destroy()
+        for (const id of Object.keys(views)) {
+            if (next[id]) continue
+            views[id].visible = false
+            spare.push(views[id])
+        }
+        for (const pile of added) {
+            const same = spare.findIndex(view => view.width === pile.width && view.height === pile.depth)
+            next[pile.id] = spare.length ? spare.splice(Math.max(0, same), 1)[0]
+                                         : bank.createObject(root, {pile: pile})
+        }
+        for (const pile of piles) {
+            next[pile.id].pile = pile
+            next[pile.id].visible = true
+        }
         views = next
     }
 

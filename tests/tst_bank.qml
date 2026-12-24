@@ -136,5 +136,28 @@ Rectangle {
             compare(banks.views.first.pile, first)
             compare(banks.views.ground.pile, ground)
         }
+
+        function test_reused_banks_show_only_the_new_snow() {
+            const pile = (id, width, column) => {
+                const made = Engine.makePile({id: id, x: 0, y: 60, width: width}, 50)
+                made.pixels.fill(0)
+                for (let row = 40; row < 50; ++row) made.pixels[row * width + column] = 1
+                return made
+            }
+            banks.piles = [pile("a", 120, 10)]
+            tryVerify(() => grabImage(scene).green(10, 55) === 250)
+            const count = banks.children.length
+            for (const [id, width, column] of [["b", 120, 30], ["c", 80, 50], ["d", 120, 100]]) {
+                banks.piles = []
+                compare(grabImage(scene).green(10, 55), 48)
+                banks.piles = [pile(id, width, column)]
+                compare(banks.children.length, count, "a hidden bank must be reused")
+                // The first frame must already be right, without the old snow.
+                const frame = grabImage(scene)
+                compare(frame.green(column, 55), 250, id)
+                for (const other of [10, 30, 50, 100])
+                    if (other !== column) compare(frame.green(other, 55), 48, id + " column " + other)
+            }
+        }
     }
 }
