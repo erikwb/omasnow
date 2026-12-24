@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.weirdware.omasnow",
   "name": "Omasnow",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "author": "Erik Bourget",
   "license": "MIT",
   "description": "Xsnow's vintage pixel snow, drifting and collecting on Hyprland windows.",
